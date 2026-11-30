@@ -4,6 +4,7 @@ const ICONS = {
     clock: `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>`,
     eye: `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>`,
     bookmark: `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>`,
+    comment: `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.4 8.4 0 0 1-3.8-.9L3 21l1.9-5.7a8.4 8.4 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.4 8.4 0 0 1 3.8-.9h.5a8.5 8.5 0 0 1 8 8v.5z"></path></svg>`,
     check: `<svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg>`
 };
 
@@ -15,11 +16,15 @@ let state = {
     authMode: "login",
     user: JSON.parse(localStorage.getItem("nb_user_session") || "null"),
     films: [],
+    episodes: [],
+    notifications: [],
+    unreadNotifications: 0,
     genreList: [],
     genres: ["Semua"],
     history: [],
     watchlist: [],
     currentFilm: null,
+    commentsOnly: false,
     selectedId: null,
     selectedRating: 5,
     pos: 0,
@@ -28,11 +33,14 @@ let state = {
     adminTab: "films",
     adminStats: { total_films: 0, total_users: 0, total_reviews: 0, total_views: 0 },
     adminReviews: [],
-    adminUsers: []
+    adminUsers: [],
+    adminLoading: false,
+    adminError: ""
 };
 
 let ytPlayerInstance = null;
 let ytProgressTimer = null;
+let toastTimer = null;
 
 const $ = id => document.getElementById(id);
 
@@ -40,6 +48,26 @@ const formatViews = n => {
     const num = Number(n) || 0;
     return num >= 1e6 ? (num / 1e6).toFixed(1) + " JT" : num >= 1e3 ? Math.round(num / 1e3) + " RB" : String(num);
 };
+
+const escapeHtml = value => String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+function notify(message, type = "success") {
+    const toast = $("toast");
+    if (!toast) return;
+    clearTimeout(toastTimer);
+    toast.textContent = message;
+    toast.className = `toast ${type}`;
+    toast.setAttribute("role", type === "error" ? "alert" : "status");
+    toast.hidden = false;
+    toastTimer = setTimeout(() => {
+        toast.hidden = true;
+    }, 3500);
+}
 
 function getYouTubeId(url) {
     const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
@@ -49,12 +77,14 @@ function getYouTubeId(url) {
 /* Sinkronisasi Database MySQL */
 async function initApp() {
     try {
-        const [filmsRes, genresRes] = await Promise.all([
+        const [filmsRes, genresRes, episodesRes] = await Promise.all([
             fetch("/api/films"),
-            fetch("/api/genres")
+            fetch("/api/genres"),
+            fetch("/api/episodes")
         ]);
         state.films = await filmsRes.json();
         state.genreList = await genresRes.json();
+        state.episodes = await episodesRes.json();
         state.genres = ["Semua", WATCHLIST_FILTER, ...state.genreList.map(g => g.name)];
 
         if (state.films.length && (!state.selectedId || !state.films.some(f => f.id === state.selectedId))) {
@@ -62,9 +92,12 @@ async function initApp() {
         }
         if (state.user) {
             await loadUserData();
+            await loadNotifications();
         } else {
             state.history = [];
             state.watchlist = [];
+            state.notifications = [];
+            state.unreadNotifications = 0;
         }
 
         if (state.user && state.user.role === "admin" && state.view === "admin") {
@@ -85,6 +118,109 @@ async function loadUserData() {
     ]);
     state.history = await histRes.json();
     state.watchlist = await watchRes.json();
+}
+
+async function loadNotifications() {
+    if (!state.user) return;
+    const res = await fetch("/api/notifications", {
+        headers: { "x-user-id": String(state.user.id) }
+    });
+    if (!res.ok) {
+        throw new Error("Gagal memuat notifikasi.");
+    }
+    const data = await res.json();
+    state.notifications = data.notifications;
+    state.unreadNotifications = Number(data.unread_count) || 0;
+}
+
+function renderNotificationList() {
+    const list = $("notificationList");
+    if (!list) return;
+    list.innerHTML = state.notifications.length
+        ? state.notifications.map(item => `
+            <button type="button" class="notification-item ${item.is_read ? "" : "unread"}"
+                onclick="openNotification(${item.id})">
+                <strong>${escapeHtml(item.title)}</strong>
+                <span>${escapeHtml(item.message)}</span>
+                <time>${new Date(item.created_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" })}</time>
+            </button>
+        `).join("")
+        : `<p class="notification-empty">Belum ada notifikasi.</p>`;
+}
+
+function formatReleaseDate(value) {
+    return new Date(value).toLocaleString("id-ID", {
+        dateStyle: "medium",
+        timeStyle: "short"
+    });
+}
+
+function toggleMenu() {
+    const navbar = document.querySelector(".navbar");
+    const toggle = $("menuToggle");
+    const isOpen = navbar.classList.toggle("menu-open");
+    toggle.setAttribute("aria-expanded", String(isOpen));
+    toggle.setAttribute("aria-label", isOpen ? "Tutup menu" : "Buka menu");
+}
+
+function closeMenu() {
+    const navbar = document.querySelector(".navbar");
+    const toggle = $("menuToggle");
+    if (!navbar || !navbar.classList.contains("menu-open")) return;
+    navbar.classList.remove("menu-open");
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-label", "Buka menu");
+}
+
+async function toggleNotifications() {
+    const menu = $("notificationMenu");
+    const toggle = $("notificationToggle");
+    const open = menu.hidden;
+    menu.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    if (!open) return;
+
+    try {
+        await loadNotifications();
+        renderNotificationList();
+        if (state.unreadNotifications) {
+            const res = await fetch("/api/notifications/read", {
+                method: "PUT",
+                headers: { "x-user-id": String(state.user.id) }
+            });
+            if (!res.ok) throw new Error("Gagal menandai notifikasi sebagai dibaca.");
+            state.notifications = state.notifications.map(item => ({ ...item, is_read: 1 }));
+            state.unreadNotifications = 0;
+            renderNotificationList();
+        }
+        render();
+    } catch (err) {
+        notify(err.message || "Gagal memuat notifikasi.", "error");
+    }
+}
+
+async function openNotification(notificationId) {
+    const item = state.notifications.find(notification => Number(notification.id) === Number(notificationId));
+    $("notificationMenu").hidden = true;
+    $("notificationToggle").setAttribute("aria-expanded", "false");
+    try {
+        const res = await fetch("/api/notifications/read", {
+            method: "PUT",
+            headers: { "x-user-id": String(state.user.id) }
+        });
+        if (!res.ok) throw new Error("Gagal memperbarui notifikasi.");
+        state.notifications = state.notifications.map(notification => ({ ...notification, is_read: 1 }));
+        state.unreadNotifications = 0;
+        renderNotificationList();
+        render();
+        if (item && item.film_id) {
+            state.selectedId = Number(item.film_id);
+            await go("home");
+            if (item.type === "comment_reply") await openComments(item.film_id);
+        }
+    } catch (err) {
+        notify(err.message || "Gagal membuka notifikasi.", "error");
+    }
 }
 
 /* Modal & Aksesibilitas */
@@ -137,6 +273,7 @@ async function submitAuth() {
         hide("mAuth");
         $("pw").value = "";
         await loadUserData();
+        await loadNotifications();
         render();
     } catch {
         $("err").textContent = "Server tidak merespons.";
@@ -148,6 +285,10 @@ function logout() {
     state.user = null;
     state.history = [];
     state.watchlist = [];
+    state.notifications = [];
+    state.unreadNotifications = 0;
+    $("notificationMenu").hidden = true;
+    $("notificationToggle").setAttribute("aria-expanded", "false");
     localStorage.removeItem("nb_user_session");
     state.view = "home";
     render();
@@ -188,7 +329,9 @@ async function toggleWatchlist(filmId) {
         } else {
             state.watchlist = state.watchlist.filter(id => id !== Number(filmId));
         }
+        await loadNotifications();
         render();
+        notify(data.saved ? "Film ditambahkan ke Watchlist." : "Film dihapus dari Watchlist.");
     } catch (err) {
         alert("Tidak dapat terhubung ke server untuk menyimpan watchlist.");
     }
@@ -237,6 +380,7 @@ function renderWatchlistView() {
 /* Navigasi */
 async function go(v) {
     if (v === "admin" && (!state.user || state.user.role !== "admin")) return;
+    closeMenu();
     state.view = v;
     await render();
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -244,6 +388,7 @@ async function go(v) {
 
 
 function handleSearch() {
+    closeMenu();
     if (state.view !== "home") state.view = "home";
     render();
 }
@@ -265,6 +410,9 @@ function selectFilm(id) {
 function buildHeroHTML(f) {
     if (!f) return "<p>Belum ada data film.</p>";
     const isSaved = state.watchlist.includes(f.id);
+    const episodes = state.episodes
+        .filter(episode => Number(episode.film_id) === Number(f.id))
+        .sort((a, b) => new Date(a.release_at) - new Date(b.release_at));
 
     return `
         <div class="hero-content">
@@ -277,12 +425,29 @@ function buildHeroHTML(f) {
                 <span class="badge">${ICONS.eye} ${formatViews(f.total_views)} TAYANGAN</span>
             </div>
             <p class="hero-synopsis">${f.synopsis}</p>
+            ${episodes.length ? `
+                <section class="episode-schedule" aria-label="Jadwal episode">
+                    <h2>Jadwal Episode</h2>
+                    <ul>
+                        ${episodes.slice(0, 4).map(episode => `
+                            <li>
+                                <span>S${episode.season_number} E${episode.episode_number} — ${escapeHtml(episode.title)}</span>
+                                <time datetime="${escapeHtml(new Date(episode.release_at).toISOString())}">${formatReleaseDate(episode.release_at)}</time>
+                            </li>
+                        `).join("")}
+                        ${episodes.length > 4 ? `<li class="episode-more">+ ${episodes.length - 4} episode lainnya</li>` : ""}
+                    </ul>
+                </section>
+            ` : ""}
             <div class="hero-actions">
                 <button type="button" class="btn-primary" onclick="openFilm(${f.id})">
                     ${ICONS.play} Putar Film
                 </button>
                 <button type="button" class="btn-secondary" onclick="toggleWatchlist(${f.id})">
                     ${isSaved ? ICONS.check + " Tersimpan" : ICONS.bookmark + " Watchlist"}
+                </button>
+                <button type="button" class="btn-secondary" aria-label="Buka komentar" title="Buka komentar" onclick="openComments(${f.id})">
+                    ${ICONS.comment}
                 </button>
             </div>
         </div>
@@ -315,6 +480,9 @@ function buildCardHTML(f, options = {}) {
                     </button>
                     <button type="button" class="btn-secondary btn-sm" aria-label="${isSaved ? "Hapus dari Watchlist" : "Simpan ke Watchlist"}" onclick="event.stopPropagation(); toggleWatchlist(${f.id})">
                         ${isSaved ? ICONS.check : ICONS.bookmark}
+                    </button>
+                    <button type="button" class="btn-secondary btn-sm" aria-label="Buka komentar" title="Buka komentar" onclick="event.stopPropagation(); openComments(${f.id})">
+                        ${ICONS.comment}
                     </button>
                 </div>
             </div>
@@ -461,7 +629,8 @@ async function submitFilmCrud() {
 
 async function deleteFilm(id, title) {
     if (!state.user || state.user.role !== "admin") return;
-    if (!confirm(`Yakin ingin menghapus film "${title}" secara permanen dari database?`)) return;
+    const film = state.films.find(f => Number(f.id) === Number(id));
+    if (!confirm(`Yakin ingin menghapus film "${film?.title || title || `#${id}`}" secara permanen dari database?`)) return;
 
     try {
         const res = await fetch(`/api/films/${id}`, {
@@ -487,6 +656,10 @@ function render() {
     // Perbarui angka jumlah watchlist di navbar
     const countEl = $("watchCount");
     if (countEl) countEl.textContent = state.watchlist.length;
+    $("notificationArea").hidden = !state.user;
+    $("notificationCount").textContent = state.unreadNotifications > 99 ? "99+" : String(state.unreadNotifications);
+    $("notificationCount").hidden = !state.unreadNotifications;
+    if (!$("notificationMenu").hidden) renderNotificationList();
 
     $("auth").innerHTML = state.user
         ? `<span>${state.user.name}</span>
@@ -518,17 +691,15 @@ function render() {
         return;
     }
 
-
-    // Tambahkan properti berikut di dalam objek state:
-// adminTab: "films",
-// adminStats: { total_films: 0, total_users: 0, total_reviews: 0, total_views: 0 },
-// adminReviews: [],
-// adminUsers: [],
+    renderHomeView();
+}
 
 /* Muat Data Khusus Admin saat membuka Panel Admin */
 async function loadAdminData() {
     if (!state.user || state.user.role !== "admin") return;
     const headers = { "x-user-id": String(state.user.id) };
+    state.adminLoading = true;
+    state.adminError = "";
 
     try {
         const [statsRes, revRes, usersRes] = await Promise.all([
@@ -536,11 +707,19 @@ async function loadAdminData() {
             fetch("/api/admin/reviews", { headers }),
             fetch("/api/admin/users", { headers })
         ]);
-        if (statsRes.ok) state.adminStats = await statsRes.json();
-        if (revRes.ok) state.adminReviews = await revRes.json();
-        if (usersRes.ok) state.adminUsers = await usersRes.json();
+        if (!statsRes.ok || !revRes.ok || !usersRes.ok) {
+            const failed = [statsRes, revRes, usersRes].find(res => !res.ok);
+            const data = failed ? await failed.json().catch(() => ({})) : {};
+            throw new Error(data.error || "Gagal memuat data panel admin.");
+        }
+        state.adminStats = await statsRes.json();
+        state.adminReviews = await revRes.json();
+        state.adminUsers = await usersRes.json();
     } catch (err) {
         console.error("Gagal memuat data admin:", err);
+        state.adminError = err.message || "Gagal memuat data panel admin.";
+    } finally {
+        state.adminLoading = false;
     }
 }
 
@@ -582,9 +761,9 @@ async function handleAdminUpload(fileInput, targetInputId) {
 /* Ganti Sub-Tab di Panel Admin */
 async function switchAdminTab(tabName) {
     state.adminTab = tabName;
-    render(); // Langsung ganti tampilan tab seketika saat diklik
+    render();
     await loadAdminData();
-    render(); // Perbarui isi tabel dengan data terbaru dari MySQL
+    render();
 }
 
 /* CRUD Genre Admin */
@@ -592,48 +771,118 @@ async function addNewGenre() {
     const input = $("newGenreName");
     const name = input.value.trim();
     if (!name || !state.user) return;
-
-    const res = await fetch("/api/genres", {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            "x-user-id": String(state.user.id)
-        },
-        body: JSON.stringify({ name })
-    });
-    const data = await res.json();
-    if (res.ok) {
-        input.value = "";
-        await initApp();
-    } else {
-        alert(data.error || "Gagal menambah genre.");
+    try {
+        const res = await fetch("/api/genres", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "x-user-id": String(state.user.id)
+            },
+            body: JSON.stringify({ name })
+        });
+        const data = await res.json();
+        if (res.ok) {
+            input.value = "";
+            await initApp();
+        } else {
+            alert(data.error || "Gagal menambah genre.");
+        }
+    } catch {
+        alert("Gagal terhubung ke server.");
     }
 }
 
 async function deleteGenre(id, name) {
-    if (!confirm(`Hapus genre "${name}"?`)) return;
-    const res = await fetch(`/api/genres/${id}`, {
-        method: "DELETE",
-        headers: { "x-user-id": String(state.user.id) }
-    });
-    const data = await res.json();
-    if (res.ok) {
+    const genre = state.genreList.find(g => Number(g.id) === Number(id));
+    if (!confirm(`Hapus genre "${genre?.name || name || `#${id}`}"?`)) return;
+    try {
+        const res = await fetch(`/api/genres/${id}`, {
+            method: "DELETE",
+            headers: { "x-user-id": String(state.user.id) }
+        });
+        const data = await res.json();
+        if (res.ok) {
+            await initApp();
+        } else {
+            alert(data.error || "Genre masih digunakan oleh film.");
+        }
+    } catch {
+        alert("Gagal terhubung ke server.");
+    }
+}
+
+async function addEpisodeSchedule() {
+    if (!state.user || state.user.role !== "admin") return;
+    const form = $("episodeScheduleForm");
+    const payload = {
+        film_id: Number($("episodeFilm").value),
+        season_number: Number($("episodeSeason").value),
+        episode_number: Number($("episodeNumber").value),
+        title: $("episodeTitle").value.trim(),
+        release_at: $("episodeReleaseAt").value
+    };
+
+    try {
+        const res = await fetch("/api/admin/episodes", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "x-user-id": String(state.user.id)
+            },
+            body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            notify(data.error || "Gagal menyimpan jadwal episode.", "error");
+            return;
+        }
+        form.reset();
+        $("episodeSeason").value = 1;
+        $("episodeNumber").value = 1;
         await initApp();
-    } else {
-        alert(data.error || "Genre masih digunakan oleh film.");
+        notify("Jadwal episode berhasil ditambahkan.");
+    } catch {
+        notify("Tidak dapat terhubung ke server.", "error");
+    }
+}
+
+async function deleteEpisodeSchedule(episodeId) {
+    if (!state.user || state.user.role !== "admin") return;
+    if (!confirm("Hapus jadwal episode ini? Notifikasi terkait juga akan dihapus.")) return;
+    try {
+        const res = await fetch(`/api/admin/episodes/${episodeId}`, {
+            method: "DELETE",
+            headers: { "x-user-id": String(state.user.id) }
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            notify(data.error || "Gagal menghapus jadwal episode.", "error");
+            return;
+        }
+        await initApp();
+        notify("Jadwal episode berhasil dihapus.");
+    } catch {
+        notify("Tidak dapat terhubung ke server.", "error");
     }
 }
 
 /* Moderasi Hapus Ulasan oleh Admin */
 async function adminDeleteReview(reviewId) {
     if (!confirm("Hapus ulasan pengguna ini secara permanen?")) return;
-    const res = await fetch(`/api/admin/reviews/${reviewId}`, {
-        method: "DELETE",
-        headers: { "x-user-id": String(state.user.id) }
-    });
-    if (res.ok) {
-        await loadAdminData();
-        await initApp();
+    try {
+        const res = await fetch(`/api/admin/reviews/${reviewId}`, {
+            method: "DELETE",
+            headers: { "x-user-id": String(state.user.id) }
+        });
+        const data = await res.json();
+        if (res.ok) {
+            await loadAdminData();
+            await initApp();
+        } else {
+            alert(data.error || "Gagal menghapus ulasan.");
+        }
+    } catch {
+        alert("Gagal terhubung ke server.");
     }
 }
 
@@ -645,18 +894,24 @@ async function toggleUserRole(userId, currentRole) {
     }
     const newRole = currentRole === "admin" ? "user" : "admin";
     if (!confirm(`Ubah role pengguna #${userId} menjadi ${newRole.toUpperCase()}?`)) return;
-
-    const res = await fetch(`/api/admin/users/${userId}/role`, {
-        method: "PUT",
-        headers: {
-            "Content-Type": "application/json",
-            "x-user-id": String(state.user.id)
-        },
-        body: JSON.stringify({ role: newRole })
-    });
-    if (res.ok) {
-        await loadAdminData();
-        render();
+    try {
+        const res = await fetch(`/api/admin/users/${userId}/role`, {
+            method: "PUT",
+            headers: {
+                "Content-Type": "application/json",
+                "x-user-id": String(state.user.id)
+            },
+            body: JSON.stringify({ role: newRole })
+        });
+        const data = await res.json();
+        if (res.ok) {
+            await loadAdminData();
+            render();
+        } else {
+            alert(data.error || "Gagal mengubah role pengguna.");
+        }
+    } catch {
+        alert("Gagal terhubung ke server.");
     }
 }
 
@@ -691,8 +946,8 @@ function renderAdminView() {
                         ${state.films.map(f => `
                             <tr>
                                 <td>#${f.id}</td>
-                                <td><strong>${f.title}</strong></td>
-                                <td>${f.genre}</td>
+                                <td><strong>${escapeHtml(f.title)}</strong></td>
+                                <td>${escapeHtml(f.genre)}</td>
                                 <td>${f.release_year}</td>
                                 <td>${f.duration_minutes} mnt</td>
                                 <td>${Number(f.avg_rating).toFixed(1)} (${f.total_reviews})</td>
@@ -700,7 +955,7 @@ function renderAdminView() {
                                 <td>
                                     <div class="action-group">
                                         <button type="button" class="btn-secondary btn-sm" onclick="openEditFilm(${f.id})">Edit</button>
-                                        <button type="button" class="btn-danger btn-sm" onclick="deleteFilm(${f.id}, '${f.title.replace(/'/g, "\\'")}')">Hapus</button>
+                                        <button type="button" class="btn-danger btn-sm" onclick="deleteFilm(${f.id})">Hapus</button>
                                     </div>
                                 </td>
                             </tr>
@@ -732,14 +987,67 @@ function renderAdminView() {
                             return `
                                 <tr>
                                     <td>#${g.id}</td>
-                                    <td><strong>${g.name}</strong></td>
+                                    <td><strong>${escapeHtml(g.name)}</strong></td>
                                     <td>${count} film</td>
                                     <td>
-                                        <button type="button" class="btn-danger btn-sm" onclick="deleteGenre(${g.id}, '${g.name.replace(/'/g, "\\'")}')">Hapus</button>
+                                        <button type="button" class="btn-danger btn-sm" onclick="deleteGenre(${g.id})">Hapus</button>
                                     </td>
                                 </tr>
                             `;
                         }).join("")}
+                    </tbody>
+                </table>
+            </div>
+        `;
+    } else if (activeTab === "episodes") {
+        tabContent = `
+            <h2 style="font:900 18px/1 var(--font-display);margin:0 0 14px;">JADWAL RILIS EPISODE</h2>
+            <form id="episodeScheduleForm" class="episode-schedule-form" onsubmit="event.preventDefault(); addEpisodeSchedule()">
+                <label for="episodeFilm">Film / Serial</label>
+                <select id="episodeFilm" required>
+                    ${state.films.map(film => `<option value="${film.id}">${escapeHtml(film.title)}</option>`).join("")}
+                </select>
+                <div class="episode-form-grid">
+                    <div>
+                        <label for="episodeSeason">Season</label>
+                        <input id="episodeSeason" type="number" min="1" value="1" required>
+                    </div>
+                    <div>
+                        <label for="episodeNumber">Episode</label>
+                        <input id="episodeNumber" type="number" min="1" value="1" required>
+                    </div>
+                    <div class="episode-title-field">
+                        <label for="episodeTitle">Judul Episode</label>
+                        <input id="episodeTitle" type="text" maxlength="150" required placeholder="Contoh: Awal Perjalanan">
+                    </div>
+                    <div>
+                        <label for="episodeReleaseAt">Tanggal & Jam Rilis</label>
+                        <input id="episodeReleaseAt" type="datetime-local" required>
+                    </div>
+                </div>
+                <button type="submit" class="btn-primary btn-sm">+ Tambah Jadwal</button>
+            </form>
+            <div class="admin-table-wrap">
+                <table class="brutal-table">
+                    <thead>
+                        <tr>
+                            <th>Film / Serial</th>
+                            <th>Episode</th>
+                            <th>Judul</th>
+                            <th>Jadwal Rilis</th>
+                            <th>Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${state.episodes.length ? state.episodes.map(episode => `
+                            <tr>
+                                <td>${escapeHtml(episode.film_title)}</td>
+                                <td>S${episode.season_number} E${episode.episode_number}</td>
+                                <td>${escapeHtml(episode.title)}</td>
+                                <td>${formatReleaseDate(episode.release_at)}</td>
+                                <td><button type="button" class="btn-danger btn-sm" onclick="deleteEpisodeSchedule(${episode.id})">Hapus</button></td>
+                            </tr>
+                        `).join("") : `<tr><td colspan="5">Belum ada jadwal episode.</td></tr>`}
                     </tbody>
                 </table>
             </div>
@@ -761,10 +1069,10 @@ function renderAdminView() {
                     <tbody>
                         ${state.adminReviews.length ? state.adminReviews.map(r => `
                             <tr>
-                                <td><strong>${r.film_title}</strong></td>
-                                <td>${r.user_name}</td>
+                                <td><strong>${escapeHtml(r.film_title)}</strong></td>
+                                <td>${escapeHtml(r.user_name)}</td>
                                 <td>${r.rating} ★</td>
-                                <td>${r.comment}</td>
+                                <td>${escapeHtml(r.comment)}</td>
                                 <td>
                                     <button type="button" class="btn-danger btn-sm" onclick="adminDeleteReview(${r.id})">Hapus</button>
                                 </td>
@@ -792,11 +1100,11 @@ function renderAdminView() {
                         ${state.adminUsers.map(u => `
                             <tr>
                                 <td>#${u.id}</td>
-                                <td><strong>${u.name}</strong></td>
-                                <td>${u.email}</td>
-                                <td><span class="role-badge">${u.role}</span></td>
+                                <td><strong>${escapeHtml(u.name)}</strong></td>
+                                <td>${escapeHtml(u.email)}</td>
+                                <td><span class="role-badge">${escapeHtml(u.role)}</span></td>
                                 <td>
-                                    <button type="button" class="btn-secondary btn-sm" onclick="toggleUserRole(${u.id}, '${u.role}')">
+                                    <button type="button" class="btn-secondary btn-sm" ${Number(u.id) === Number(state.user.id) ? "disabled" : ""} onclick="toggleUserRole(${u.id}, '${u.role}')">
                                         Jadikan ${u.role === "admin" ? "User" : "Admin"}
                                     </button>
                                 </td>
@@ -839,16 +1147,20 @@ function renderAdminView() {
             <div class="admin-subtabs" role="tablist">
                 <button type="button" class="chip ${activeTab === "films" ? "active" : ""}" onclick="switchAdminTab('films')">Kelola Film</button>
                 <button type="button" class="chip ${activeTab === "genres" ? "active" : ""}" onclick="switchAdminTab('genres')">Kelola Genre</button>
+                <button type="button" class="chip ${activeTab === "episodes" ? "active" : ""}" onclick="switchAdminTab('episodes')">Jadwal Episode</button>
                 <button type="button" class="chip ${activeTab === "reviews" ? "active" : ""}" onclick="switchAdminTab('reviews')">Moderasi Komentar</button>
                 <button type="button" class="chip ${activeTab === "users" ? "active" : ""}" onclick="switchAdminTab('users')">Daftar User</button>
             </div>
 
+            ${state.adminError ? `<div class="admin-alert" role="alert">${escapeHtml(state.adminError)}</div>` : ""}
+            ${state.adminLoading ? `<div class="admin-loading" role="status">MEMUAT DATA ADMIN...</div>` : ""}
             ${tabContent}
         </section>
     `;
 }
 
-    // ... lanjutkan kode render Beranda seperti sebelumnya
+function renderHomeView() {
+    const app = $("app");
 
     const query = $("q").value.toLowerCase().trim();
     const activeFilm = state.films.find(x => x.id === state.selectedId) || state.films[0];
@@ -934,12 +1246,14 @@ async function openFilm(id) {
     if (!film) return;
 
     state.currentFilm = film;
+    state.commentsOnly = false;
     const histRec = state.history.find(h => h.film_id === id);
     state.pos = histRec && histRec.progress_ratio < 0.98 ? histRec.progress_ratio * film.duration_minutes : 0;
 
     $("pt").textContent = film.title;
     $("pm").textContent = `${film.genre} // ${film.release_year} // ${film.duration_minutes} MNT // RATING ${Number(film.avg_rating).toFixed(1)} // ${formatViews(film.total_views)} DITONTON`;
     $("ps").textContent = film.synopsis;
+    $("scr").hidden = false;
 
     show("mPlay");
     setRating(5);
@@ -1025,46 +1339,143 @@ async function openFilm(id) {
     }
 }
 
+async function openComments(id) {
+    const film = state.films.find(item => Number(item.id) === Number(id));
+    if (!film) return;
+
+    state.currentFilm = film;
+    state.commentsOnly = true;
+    state.pos = 0;
+    $("pt").textContent = film.title;
+    $("pm").textContent = `${film.genre} // ${film.release_year} // ${film.duration_minutes} MNT`;
+    $("ps").textContent = film.synopsis;
+    $("scr").innerHTML = "";
+    $("scr").hidden = true;
+    $("reviewComment").value = "";
+    setRating(5);
+    show("mPlay");
+
+    try {
+        await loadReviews(film.id);
+    } catch (err) {
+        notify(err.message || "Gagal memuat komentar.", "error");
+    }
+}
+
 async function loadReviews(filmId) {
     const res = await fetch(`/api/films/${filmId}/reviews`);
+    if (!res.ok) throw new Error("Gagal memuat komentar.");
     const reviews = await res.json();
     const listEl = $("reviewList");
 
     if (!reviews.length) {
-        listEl.innerHTML = `<p style="font-family:var(--font-mono);font-size:12px">Belum ada ulasan. Tulis ulasan pertama Anda di atas.</p>`;
+        listEl.innerHTML = `<p style="font-family:var(--font-mono);font-size:12px">Belum ada komentar. Jadilah yang pertama berkomentar.</p>`;
         return;
     }
 
     listEl.innerHTML = reviews.map(r => {
-        const isOwn = state.user && r.user_id === state.user.id;
+        const isOwn = state.user && Number(r.user_id) === Number(state.user.id);
         const dateStr = new Date(r.updated_at).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" });
         return `
             <div class="review-item">
                 <div class="review-item-header">
-                    <span>${r.user_name} ${isOwn ? "[ANDA]" : ""} &bull; <small style="font-weight:400">${dateStr}</small></span>
+                    <span>${escapeHtml(r.user_name)} ${isOwn ? "[ANDA]" : ""} &bull; <small style="font-weight:400">${dateStr}</small></span>
                     <div>
                         <span class="review-stars">${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)} (${r.rating}/5)</span>
                         ${isOwn ? `<button type="button" class="btn-delete-review" onclick="deleteMyReview(${r.id})">HAPUS</button>` : ""}
                     </div>
                 </div>
-                <p class="review-text">${r.comment}</p>
+                <p class="review-text">${escapeHtml(r.comment)}</p>
+                <div class="reply-list">
+                    ${(r.replies || []).map(reply => `
+                        <div class="review-reply">
+                            <strong>${escapeHtml(reply.user_name)}</strong>
+                            <small>${new Date(reply.created_at).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}</small>
+                            <p>${escapeHtml(reply.comment)}</p>
+                        </div>
+                    `).join("")}
+                </div>
+                <button type="button" class="btn-reply" onclick="showReplyForm(${r.id})">Balas</button>
+                <div id="replyForm-${r.id}" class="reply-form-wrap" hidden></div>
             </div>
         `;
     }).join("");
+}
+
+function showReplyForm(reviewId) {
+    if (!state.user) {
+        notify("Masuk terlebih dahulu untuk membalas komentar.", "error");
+        openAuth("login");
+        return;
+    }
+    const formContainer = $(`replyForm-${reviewId}`);
+    if (!formContainer) return;
+    formContainer.hidden = !formContainer.hidden;
+    if (!formContainer.hidden) {
+        formContainer.innerHTML = `
+            <form class="reply-form" onsubmit="event.preventDefault(); submitReply(${reviewId})">
+                <textarea id="replyText-${reviewId}" rows="2" maxlength="1000" required placeholder="Tulis balasan..."></textarea>
+                <button type="submit" class="btn-primary btn-sm">Kirim Balasan</button>
+            </form>
+        `;
+        $(`replyText-${reviewId}`).focus();
+    }
+}
+
+async function submitReply(reviewId) {
+    if (!state.user) {
+        notify("Masuk terlebih dahulu untuk membalas komentar.", "error");
+        return;
+    }
+    const input = $(`replyText-${reviewId}`);
+    const comment = input.value.trim();
+    if (!comment) {
+        notify("Balasan tidak boleh kosong.", "error");
+        return;
+    }
+
+    try {
+        const res = await fetch(`/api/reviews/${reviewId}/replies`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "x-user-id": String(state.user.id)
+            },
+            body: JSON.stringify({ comment })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            notify(data.error || "Gagal mengirim balasan.", "error");
+            return;
+        }
+        await loadReviews(state.currentFilm.id);
+        await loadNotifications();
+        render();
+        notify("Balasan berhasil dikirim.");
+    } catch {
+        notify("Tidak dapat terhubung ke server.", "error");
+    }
 }
 
 async function deleteMyReview(reviewId) {
     if (!state.user || !state.currentFilm) return;
     if (!confirm("Hapus ulasan Anda pada film ini?")) return;
 
-    const res = await fetch(`/api/reviews/${reviewId}`, {
-        method: "DELETE",
-        headers: { "x-user-id": String(state.user.id) }
-    });
-
-    if (res.ok) {
-        await loadReviews(state.currentFilm.id);
-        await initApp();
+    try {
+        const res = await fetch(`/api/reviews/${reviewId}`, {
+            method: "DELETE",
+            headers: { "x-user-id": String(state.user.id) }
+        });
+        const data = await res.json();
+        if (res.ok) {
+            await loadReviews(state.currentFilm.id);
+            await initApp();
+            notify("Komentar berhasil dihapus.");
+        } else {
+            notify(data.error || "Gagal menghapus komentar.", "error");
+        }
+    } catch {
+        notify("Tidak dapat terhubung ke server.", "error");
     }
 }
 
@@ -1076,24 +1487,41 @@ function setRating(val) {
 }
 
 async function submitReview() {
-    if (!state.user || !state.currentFilm) return;
+    if (!state.currentFilm) return;
+    if (!state.user) {
+        notify("Masuk terlebih dahulu untuk menulis komentar.", "error");
+        openAuth("login");
+        return;
+    }
     const comment = $("reviewComment").value.trim();
-    if (!comment) return;
+    if (!comment) {
+        notify("Komentar tidak boleh kosong.", "error");
+        return;
+    }
 
-    const res = await fetch(`/api/films/${state.currentFilm.id}/reviews`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-            user_id: state.user.id,
-            rating: state.selectedRating,
-            comment
-        })
-    });
-
-    if (res.ok) {
+    try {
+        const res = await fetch(`/api/films/${state.currentFilm.id}/reviews`, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "x-user-id": String(state.user.id)
+            },
+            body: JSON.stringify({
+                rating: state.selectedRating,
+                comment
+            })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            notify(data.error || "Gagal mengirim komentar.", "error");
+            return;
+        }
         $("reviewComment").value = "";
         await loadReviews(state.currentFilm.id);
         await initApp();
+        notify("Komentar berhasil dikirim.");
+    } catch {
+        notify("Tidak dapat terhubung ke server.", "error");
     }
 }
 
@@ -1122,7 +1550,7 @@ async function closePlayer() {
         video.load();
     }
 
-    if (state.currentFilm && state.user) {
+    if (state.currentFilm && state.user && !state.commentsOnly) {
         await fetch("/api/watch", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1136,8 +1564,10 @@ async function closePlayer() {
     }
 
     $("scr").innerHTML = "";
+    $("scr").hidden = false;
     hide("mPlay");
     state.currentFilm = null;
+    state.commentsOnly = false;
     await initApp();
 }
 
@@ -1148,6 +1578,11 @@ async function closePlayer() {
 $("mPlay").addEventListener("click", e => { if (e.target.id === "mPlay") closePlayer(); });
 document.addEventListener("keydown", e => {
     if (e.key === "Escape") {
+        closeMenu();
+        if (!$("notificationMenu").hidden) {
+            $("notificationMenu").hidden = true;
+            $("notificationToggle").setAttribute("aria-expanded", "false");
+        }
         if (!$("mPlay").hidden) closePlayer();
         if (!$("mAuth").hidden) hide("mAuth");
         if (!$("mFilmForm").hidden) hide("mFilmForm");

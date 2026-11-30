@@ -47,7 +47,50 @@ CREATE TABLE reviews (
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
 
--- 5. Tabel Riwayat Tontonan & Ditonton Terbanyak
+-- 5. Balasan untuk komentar pengguna
+CREATE TABLE review_replies (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    review_id INT NOT NULL,
+    user_id INT NOT NULL,
+    comment TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (review_id) REFERENCES reviews(id) ON DELETE CASCADE,
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+-- 6. Jadwal episode untuk film/serial episodik
+CREATE TABLE episodes (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    film_id INT NOT NULL,
+    season_number INT NOT NULL,
+    episode_number INT NOT NULL,
+    title VARCHAR(150) NOT NULL,
+    release_at DATETIME NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY unique_film_episode (film_id, season_number, episode_number),
+    FOREIGN KEY (film_id) REFERENCES films(id) ON DELETE CASCADE
+);
+
+-- 7. Notifikasi pengguna
+CREATE TABLE notifications (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    type ENUM('episode_release', 'comment_reply', 'activity') NOT NULL,
+    title VARCHAR(150) NOT NULL,
+    message VARCHAR(500) NOT NULL,
+    film_id INT NULL,
+    episode_id INT NULL,
+    reply_id INT NULL,
+    is_read TINYINT(1) NOT NULL DEFAULT 0,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    KEY user_created (user_id, created_at),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    FOREIGN KEY (film_id) REFERENCES films(id) ON DELETE CASCADE,
+    FOREIGN KEY (episode_id) REFERENCES episodes(id) ON DELETE CASCADE,
+    FOREIGN KEY (reply_id) REFERENCES review_replies(id) ON DELETE CASCADE
+);
+
+-- 8. Tabel Riwayat Tontonan & Ditonton Terbanyak
 CREATE TABLE watch_history (
     id INT AUTO_INCREMENT PRIMARY KEY,
     film_id INT NOT NULL,

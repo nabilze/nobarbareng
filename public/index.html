@@ -20,23 +20,47 @@
             NOBARBARENG
         </a>
 
-        <nav aria-label="Navigasi utama">
-            <button type="button" id="nHome" class="nav-link" onclick="go('home')">Beranda</button>
-            <button type="button" id="nRank" class="nav-link" onclick="go('rank')">Ditonton Terbanyak</button>
-            <button type="button" id="nWatch" class="nav-link" onclick="go('watch')">Watchlist (<span id="watchCount">0</span>)</button>
-            <button type="button" id="nHist" class="nav-link" onclick="go('hist')">Riwayat</button>
-            <button type="button" id="nAdmin" class="nav-link admin-tab" onclick="go('admin')" hidden>Panel Admin</button>
-        </nav>
+        <button type="button" id="menuToggle" class="menu-toggle" aria-label="Buka menu" aria-controls="navbarContent" aria-expanded="false" onclick="toggleMenu()">
+            <span></span><span></span><span></span>
+        </button>
 
-        <div class="search-box">
-            <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-                <circle cx="11" cy="11" r="8"></circle>
-                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-            </svg>
-            <input id="q" type="search" placeholder="CARI FILM..." aria-label="Cari film" oninput="handleSearch()">
+        <div id="navbarContent" class="navbar-content">
+            <nav aria-label="Navigasi utama">
+                <button type="button" id="nHome" class="nav-link" onclick="go('home')">Beranda</button>
+                <button type="button" id="nRank" class="nav-link" onclick="go('rank')">Ditonton Terbanyak</button>
+                <button type="button" id="nWatch" class="nav-link" onclick="go('watch')">Watchlist (<span id="watchCount">0</span>)</button>
+                <button type="button" id="nHist" class="nav-link" onclick="go('hist')">Riwayat</button>
+                <button type="button" id="nAdmin" class="nav-link admin-tab" onclick="go('admin')" hidden>Panel Admin</button>
+            </nav>
+
+            <div class="search-box">
+                <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input id="q" type="search" placeholder="CARI FILM..." aria-label="Cari film" oninput="handleSearch()">
+            </div>
+
+            <div id="notificationArea" class="notification-area" hidden>
+                <button type="button" id="notificationToggle" class="notification-toggle" aria-label="Buka notifikasi" aria-controls="notificationMenu" aria-expanded="false" onclick="toggleNotifications()">
+                    <svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"></path>
+                        <path d="M10 21h4"></path>
+                    </svg>
+                    <span>Notifikasi</span>
+                    <span id="notificationCount" class="notification-count" hidden>0</span>
+                </button>
+                <section id="notificationMenu" class="notification-menu" aria-label="Notifikasi" hidden>
+                    <div class="notification-menu-header">
+                        <strong>Notifikasi</strong>
+                        <button type="button" class="text-button" onclick="markNotificationsRead()">Tandai dibaca</button>
+                    </div>
+                    <div id="notificationList" class="notification-list"></div>
+                </section>
+            </div>
+
+            <div id="auth" class="user-controls"></div>
         </div>
-
-        <div id="auth" class="user-controls"></div>
     </header>
 
     <main id="app" tabindex="-1"></main>
@@ -84,7 +108,7 @@
                 <p id="ps" class="player-synopsis"></p>
 
                 <section class="reviews-section" aria-label="Ulasan Penonton">
-                    <h3>Ulasan & Rating Penonton</h3>
+                    <h3>Komentar & Rating Penonton</h3>
                     <form class="review-form" onsubmit="event.preventDefault(); submitReview()">
                         <div class="rating-picker">
                             <span>Beri Rating Anda:</span>
@@ -97,8 +121,8 @@
                             </div>
                         </div>
                         <div class="comment-input-row">
-                            <input id="reviewComment" type="text" placeholder="Tulis komentar Anda..." required>
-                            <button type="submit" class="btn-primary btn-sm">Kirim</button>
+                            <input id="reviewComment" type="text" maxlength="1000" placeholder="Tulis komentar Anda..." required>
+                            <button type="submit" class="btn-primary btn-sm">Kirim Komentar</button>
                         </div>
                     </form>
                     <div id="reviewList" class="review-list"></div>
@@ -166,6 +190,8 @@
             </form>
         </div>
     </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
     <script src="js/app.js"></script>
 </body>

@@ -75,6 +75,30 @@ body {
     flex-wrap: wrap;
 }
 
+.navbar-content {
+    display: contents;
+}
+
+.menu-toggle {
+    display: none;
+    width: 42px;
+    height: 40px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    padding: 8px;
+    border: var(--border-thin);
+    background: var(--bg-surface);
+    cursor: pointer;
+}
+
+.menu-toggle span {
+    display: block;
+    height: 2px;
+    width: 100%;
+    background: var(--ink-primary);
+}
+
 .brand {
     font: 900 26px/1 var(--font-display);
     text-transform: uppercase;
@@ -163,6 +187,147 @@ nav {
     font-family: var(--font-mono);
     font-size: 13px;
     font-weight: 700;
+}
+
+.notification-area {
+    position: relative;
+}
+
+.notification-toggle {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 10px;
+    border: var(--border-thin);
+    background: var(--bg-surface);
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.notification-toggle:hover,
+.notification-toggle[aria-expanded="true"] {
+    background: var(--accent-yellow);
+}
+
+.notification-count {
+    display: grid;
+    min-width: 18px;
+    height: 18px;
+    place-items: center;
+    padding: 0 4px;
+    background: var(--accent-red);
+    color: #fff;
+    font-size: 10px;
+}
+
+.notification-menu {
+    position: absolute;
+    top: calc(100% + 10px);
+    right: 0;
+    z-index: 40;
+    width: min(360px, calc(100vw - 32px));
+    max-height: min(460px, 70vh);
+    overflow-y: auto;
+    background: var(--bg-surface);
+    border: var(--border-thick);
+    box-shadow: var(--shadow-lg);
+}
+
+.notification-menu[hidden] {
+    display: none;
+}
+
+.notification-menu-header {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 12px;
+    background: var(--accent-yellow);
+    border-bottom: var(--border-thick);
+    font-family: var(--font-mono);
+}
+
+.text-button {
+    padding: 4px 0;
+    border: 0;
+    background: transparent;
+    font: 700 11px var(--font-mono);
+    text-decoration: underline;
+    cursor: pointer;
+}
+
+.notification-item {
+    display: block;
+    width: 100%;
+    padding: 12px;
+    border: 0;
+    border-bottom: var(--border-thin);
+    text-align: left;
+    background: var(--bg-surface);
+    color: var(--ink-primary);
+    cursor: pointer;
+}
+
+.notification-item:hover,
+.notification-item.unread {
+    background: var(--bg-canvas);
+}
+
+.episode-schedule-form {
+    padding: 14px;
+    margin-bottom: 18px;
+    background: var(--bg-canvas);
+    border: var(--border-thick);
+}
+
+.episode-form-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.episode-title-field {
+    grid-column: span 2;
+}
+
+.notification-item.unread {
+    box-shadow: inset 4px 0 var(--accent-red);
+}
+
+.notification-item strong,
+.notification-item span,
+.notification-item time {
+    display: block;
+}
+
+.notification-item strong {
+    font-family: var(--font-mono);
+    font-size: 12px;
+}
+
+.notification-item span {
+    margin-top: 4px;
+    font-size: 12px;
+}
+
+.notification-item time,
+.notification-empty {
+    margin-top: 6px;
+    color: var(--ink-secondary);
+    font-family: var(--font-mono);
+    font-size: 10px;
+}
+
+.notification-empty {
+    padding: 16px 12px;
 }
 
 .role-badge {
@@ -623,6 +788,10 @@ table.brutal-table tr:nth-child(even) {
     display: none;
 }
 
+#mAuth {
+    z-index: 60;
+}
+
 .modal-card {
     position: relative;
     width: 100%;
@@ -867,6 +1036,91 @@ form textarea:focus {
     font-size: 13px;
 }
 
+.reply-list {
+    display: grid;
+    gap: 8px;
+    margin: 10px 0;
+    padding-left: 18px;
+    border-left: 3px solid var(--accent-yellow);
+}
+
+.review-reply {
+    padding: 8px 10px;
+    background: var(--bg-canvas);
+    border: var(--border-thin);
+    font-size: 12px;
+}
+
+.review-reply strong {
+    margin-right: 8px;
+}
+
+.review-reply small {
+    font-family: var(--font-mono);
+    color: var(--ink-secondary);
+}
+
+.review-reply p {
+    margin: 4px 0 0;
+}
+
+.btn-reply,
+.btn-delete-review {
+    margin-top: 8px;
+    padding: 4px 8px;
+    border: var(--border-thin);
+    background: var(--bg-canvas);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+.btn-reply:hover {
+    background: var(--accent-yellow);
+}
+
+.reply-form {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.reply-form textarea {
+    flex: 1;
+    min-width: 0;
+    resize: vertical;
+}
+
+.video-container[hidden] {
+    display: none;
+}
+
+.toast {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 100;
+    max-width: min(420px, calc(100vw - 40px));
+    padding: 12px 16px;
+    border: var(--border-thick);
+    box-shadow: var(--shadow-lg);
+    background: var(--accent-yellow);
+    color: var(--ink-primary);
+    font-family: var(--font-mono);
+    font-weight: 700;
+}
+
+.toast.error {
+    background: #ffe0dc;
+    color: #8f1d14;
+}
+
+.toast[hidden] {
+    display: none;
+}
+
 .empty-state {
     background: var(--bg-surface);
     border: var(--border-thick);
@@ -887,6 +1141,56 @@ form textarea:focus {
 }
 
 @media (max-width: 768px) {
+    .navbar {
+        padding: 10px 12px;
+        gap: 10px;
+    }
+    .brand {
+        max-width: calc(100% - 58px);
+        font-size: clamp(18px, 5vw, 24px);
+    }
+    .menu-toggle {
+        display: flex;
+        margin-left: auto;
+        flex-shrink: 0;
+    }
+    .navbar-content {
+        display: none;
+        flex-basis: 100%;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 10px;
+        padding-top: 4px;
+    }
+    .navbar.menu-open .navbar-content {
+        display: flex;
+    }
+    .navbar-content nav {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+        margin: 0;
+    }
+    .navbar-content .nav-link {
+        width: 100%;
+        min-width: 0;
+        padding: 9px 8px;
+        font-size: 11px;
+        overflow-wrap: anywhere;
+    }
+    .navbar-content .search-box,
+    .navbar-content .search-box input {
+        width: 100%;
+    }
+    .notification-menu {
+        position: static;
+        width: 100%;
+        max-height: 45vh;
+        margin-top: 8px;
+    }
+    .user-controls {
+        flex-wrap: wrap;
+    }
     .hero {
         grid-template-columns: 1fr;
     }
@@ -899,6 +1203,33 @@ form textarea:focus {
     .comment-input-row {
         flex-direction: column;
     }
+    .admin-panel {
+        padding: 14px;
+    }
+    .stats-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+    }
+    .stat-value {
+        font-size: 24px;
+    }
+    .admin-subtabs .chip {
+        flex: 1 1 calc(50% - 8px);
+        text-align: center;
+    }
+    .genre-manager-bar {
+        max-width: none;
+        flex-direction: column;
+    }
+    .upload-row {
+        flex-direction: column;
+    }
+    .episode-form-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .episode-title-field {
+        grid-column: span 2;
+    }
 }
 
 
@@ -910,10 +1241,53 @@ form textarea:focus {
     gap: 10px;
 }
 
+.episode-schedule {
+    max-width: 620px;
+    margin: 16px 0;
+    padding: 12px;
+    border: var(--border-thick);
+    background: var(--bg-canvas);
+}
+
+.episode-schedule h2 {
+    margin: 0 0 8px;
+    font: 900 14px/1.2 var(--font-display);
+    text-transform: uppercase;
+}
+
+.episode-schedule ul {
+    display: grid;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.episode-schedule li {
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    padding-top: 6px;
+    border-top: var(--border-thin);
+    font-family: var(--font-mono);
+    font-size: 11px;
+}
+
+.episode-schedule time,
+.episode-more {
+    color: var(--ink-secondary);
+}
+
 .card-actions {
     display: flex;
     gap: 6px;
     margin-top: auto;
+}
+
+.card-actions button {
+    flex: 1;
+    justify-content: center;
 }
 
 .card-actions .btn-primary {
@@ -991,6 +1365,38 @@ form textarea:focus {
     gap: 8px;
     flex-wrap: wrap;
     margin-bottom: 20px;
+}
+
+.admin-loading,
+.admin-alert {
+    border: var(--border-thin);
+    padding: 10px 12px;
+    margin-bottom: 16px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.admin-loading {
+    background: var(--accent-yellow);
+}
+
+.admin-alert {
+    background: #ffe0dc;
+    color: #8f1d14;
+}
+
+.admin-table-wrap table {
+    min-width: 720px;
+}
+
+.action-group .btn-sm {
+    white-space: nowrap;
+}
+
+button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
 }
 
 .genre-manager-bar {
