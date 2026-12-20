@@ -70,7 +70,8 @@ function notify(message, type = "success") {
 }
 
 function getYouTubeId(url) {
-    const match = url.match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+    if (!url) return null;
+    const match = String(url).match(/(?:youtube\.com\/(?:watch\?v=|embed\/|shorts\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
     return match ? match[1] : null;
 }
 
@@ -1275,10 +1276,16 @@ async function openFilm(id) {
     const ytId = getYouTubeId(film.video_url);
 
     if (ytId) {
-        $("scr").innerHTML = `<div id="ytPlayerMount" style="width:100%; height:100%;"></div>`;
-        const startSeconds = Math.floor((state.pos / film.duration_minutes) * (film.duration_minutes * 60)) || 0;
+        clearInterval(ytProgressTimer);
+        if (ytPlayerInstance && typeof ytPlayerInstance.destroy === "function") {
+            ytPlayerInstance.destroy();
+            ytPlayerInstance = null;
+        }
+
+        const startSeconds = Math.floor(state.pos * 60) || 0;
 
         if (window.YT && window.YT.Player) {
+            $("scr").innerHTML = `<div id="ytPlayerMount" style="width:100%; height:100%;"></div>`;
             ytPlayerInstance = new YT.Player("ytPlayerMount", {
                 width: "100%",
                 height: "100%",
@@ -1292,6 +1299,7 @@ async function openFilm(id) {
                 events: {
                     onReady: (event) => event.target.playVideo(),
                     onError: () => {
+                        clearInterval(ytProgressTimer);
                         $("scr").innerHTML = `
                             <div class="yt-error-box">
                                 <p>VIDEO INI MEMBATASI PEMUTARAN EMBED DI LUAR YOUTUBE.</p>
@@ -1319,25 +1327,24 @@ async function openFilm(id) {
                     }
                 }
             });
+        } else {
+            // Fallback langsung kalau YT API belum siap / diblokir
+            $("scr").innerHTML = `
+                <iframe
+                    src="https://www.youtube.com/embed/${ytId}?autoplay=1&start=${startSeconds}&rel=0&modestbranding=1"
+                    title="${film.title}"
+                    frameborder="0"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowfullscreen
+                    style="width:100%; height:100%; aspect-ratio:16/9;">
+                </iframe>
+            `;
         }
     } else {
+        // <-- JANGAN DIHAPUS: tetap pakai blok MP4 kamu yang lama
         $("scr").innerHTML = `<video id="mainWebVideo" src="${film.video_url}" poster="${film.poster_url}" controls playsinline preload="metadata"></video>`;
-        const video = $("mainWebVideo");
-        if (video) {
-            video.onloadedmetadata = () => {
-                if (state.pos > 0 && video.duration) {
-                    video.currentTime = (state.pos / film.duration_minutes) * video.duration;
-                }
-                video.play().catch(() => {});
-            };
-            video.ontimeupdate = () => {
-                if (video.duration) {
-                    state.pos = (video.currentTime / video.duration) * film.duration_minutes;
-                }
-            };
-        }
     }
-}
+} // <-- Penutup fungsi openFilm(id)
 
 async function openComments(id) {
     const film = state.films.find(item => Number(item.id) === Number(id));
@@ -1527,6 +1534,11 @@ async function submitReview() {
 
 async function closePlayer() {
     clearInterval(ytProgressTimer);
+if (ytPlayerInstance && typeof ytPlayerInstance.destroy === "function") {
+    ytPlayerInstance.destroy();
+    ytPlayerInstance = null;
+}
+$("scr").innerHTML = "";
 
     if (ytPlayerInstance) {
         if (ytPlayerInstance.getCurrentTime && ytPlayerInstance.getDuration && state.currentFilm) {
