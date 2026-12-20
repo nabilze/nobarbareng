@@ -356,7 +356,7 @@ function renderWatchlistView() {
     if (!savedFilms.length) {
         return `
             <div class="section-header" style="margin-top:0">
-                <h2>Watchlist Saya // ${state.user.name}</h2>
+                <h2>Watchlist Saya ${state.user.name}</h2>
                 <span>0 FILM TERSIMPAN</span>
             </div>
             <div class="empty-state">
@@ -369,7 +369,7 @@ function renderWatchlistView() {
 
     return `
         <div class="section-header" style="margin-top:0">
-            <h2>Watchlist Saya // ${state.user.name}</h2>
+            <h2>Watchlist Saya ${state.user.name}</h2>
             <span>${savedFilms.length} FILM TERSIMPAN</span>
         </div>
         <div class="film-grid">
@@ -417,7 +417,7 @@ function buildHeroHTML(f) {
 
     return `
         <div class="hero-content">
-            <span class="hero-tag">FILM PILIHAN // ${f.genre}</span>
+            <span class="hero-tag">FILM PILIHAN ${f.genre}</span>
             <h1>${f.title}</h1>
             <div class="meta-badges">
                 <span class="badge">${ICONS.star} ${Number(f.avg_rating).toFixed(1)} (${f.total_reviews} ULASAN)</span>
@@ -507,7 +507,7 @@ function renderMostWatchedView() {
                 <img class="row-thumb" src="${f.poster_url}" alt="Poster ${f.title}">
                 <div class="row-info">
                     <h3>${f.title}</h3>
-                    <p>${f.genre} // ${f.release_year} // RATING ${Number(f.avg_rating).toFixed(1)} // <strong>${formatViews(f.total_views)} DITONTON</strong></p>
+                    <p>${f.genre} ${f.release_year} RATING ${Number(f.avg_rating).toFixed(1)} <strong>${formatViews(f.total_views)} DITONTON</strong></p>
                     <div class="progress-track"><div class="progress-fill" style="width:${Math.round((Number(f.total_views) / maxViews) * 100)}%"></div></div>
                 </div>
                 <button type="button" class="btn-primary btn-sm">${ICONS.play} Putar</button>
@@ -531,7 +531,7 @@ function renderHistoryView() {
     }
     return `
         <div class="section-header" style="margin-top:0">
-            <h2>Riwayat Tontonan // ${state.user.name}</h2>
+            <h2>Riwayat Tontonan ${state.user.name}</h2>
             <span>${state.history.length} FILM</span>
         </div>
         ${state.history.map(item => `
@@ -539,7 +539,7 @@ function renderHistoryView() {
                 <img class="row-thumb" src="${item.poster_url}" alt="Poster ${item.title}">
                 <div class="row-info">
                     <h3>${item.title}</h3>
-                    <p>${item.genre} // ${new Date(item.last_watched_at).toLocaleString("id-ID")} // ${Math.round(item.progress_ratio * 100)}% SELESAI</p>
+                    <p>${item.genre} ${new Date(item.last_watched_at).toLocaleString("id-ID")} ${Math.round(item.progress_ratio * 100)}% SELESAI</p>
                     <div class="progress-track"><div class="progress-fill" style="width:${Math.round(item.progress_ratio * 100)}%"></div></div>
                 </div>
                 <button type="button" class="btn-primary btn-sm">Lanjutkan</button>
@@ -1252,7 +1252,7 @@ async function openFilm(id) {
     state.pos = histRec && histRec.progress_ratio < 0.98 ? histRec.progress_ratio * film.duration_minutes : 0;
 
     $("pt").textContent = film.title;
-    $("pm").textContent = `${film.genre} // ${film.release_year} // ${film.duration_minutes} MNT // RATING ${Number(film.avg_rating).toFixed(1)} // ${formatViews(film.total_views)} DITONTON`;
+    $("pm").textContent = `${film.genre} ${film.release_year} ${film.duration_minutes} MNT RATING ${Number(film.avg_rating).toFixed(1)} ${formatViews(film.total_views)} DITONTON`;
     $("ps").textContent = film.synopsis;
     $("scr").hidden = false;
 
@@ -1354,7 +1354,7 @@ async function openComments(id) {
     state.commentsOnly = true;
     state.pos = 0;
     $("pt").textContent = film.title;
-    $("pm").textContent = `${film.genre} // ${film.release_year} // ${film.duration_minutes} MNT`;
+    $("pm").textContent = `${film.genre} ${film.release_year} ${film.duration_minutes} MNT`;
     $("ps").textContent = film.synopsis;
     $("scr").innerHTML = "";
     $("scr").hidden = true;
