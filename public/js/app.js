@@ -29,7 +29,6 @@ let state = {
     selectedRating: 5,
     pos: 0,
     lastFocused: null,
-    // Pastikan 4 baris ini ada di dalam state:
     adminTab: "films",
     adminStats: { total_films: 0, total_users: 0, total_reviews: 0, total_views: 0 },
     adminReviews: [],
@@ -104,7 +103,6 @@ async function initApp() {
         if (state.user && state.user.role === "admin" && state.view === "admin") {
             await loadAdminData();
         }
-
     } catch (err) {
         console.error("Gagal memuat data dari server:", err);
     }
@@ -333,7 +331,7 @@ async function toggleWatchlist(filmId) {
         await loadNotifications();
         render();
         notify(data.saved ? "Film ditambahkan ke Watchlist." : "Film dihapus dari Watchlist.");
-    } catch (err) {
+    } catch {
         alert("Tidak dapat terhubung ke server untuk menyimpan watchlist.");
     }
 }
@@ -386,7 +384,6 @@ async function go(v) {
     await render();
     window.scrollTo({ top: 0, behavior: "smooth" });
 }
-
 
 function handleSearch() {
     closeMenu();
@@ -548,7 +545,6 @@ function renderHistoryView() {
     `;
 }
 
-
 function populateGenreSelect(selectedGenreId = null) {
     const select = $("fGenre");
     select.innerHTML = state.genreList.map(g =>
@@ -654,7 +650,6 @@ function render() {
     const isAdmin = state.user && state.user.role === "admin";
     $("nAdmin").hidden = !isAdmin;
 
-    // Perbarui angka jumlah watchlist di navbar
     const countEl = $("watchCount");
     if (countEl) countEl.textContent = state.watchlist.length;
     $("notificationArea").hidden = !state.user;
@@ -1179,7 +1174,6 @@ function renderHomeView() {
     const inProgress = state.history.filter(h => h.progress_ratio > 0.01 && h.progress_ratio < 0.98).slice(0, 4);
 
     if (state.genre === "Semua" && !query) {
-        // Bagian Lanjutkan Menonton (Jika user login dan ada film belum selesai)
         if (state.user && inProgress.length) {
             html += `
                 <div class="section-header">
@@ -1260,7 +1254,7 @@ async function openFilm(id) {
     setRating(5);
     $("reviewComment").value = "";
 
-    await fetch("/api/watch", {
+    const watchPromise = fetch("/api/watch", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1269,9 +1263,9 @@ async function openFilm(id) {
             progress_ratio: state.pos / film.duration_minutes,
             increment_view: true
         })
-    });
+    }).catch(() => {});
 
-    await loadReviews(film.id);
+    const reviewsPromise = loadReviews(film.id).catch(() => {});
 
     const ytId = getYouTubeId(film.video_url);
 
@@ -1328,7 +1322,6 @@ async function openFilm(id) {
                 }
             });
         } else {
-            // Fallback langsung kalau YT API belum siap / diblokir
             $("scr").innerHTML = `
                 <iframe
                     src="https://www.youtube.com/embed/${ytId}?autoplay=1&start=${startSeconds}&rel=0&modestbranding=1"
@@ -1341,10 +1334,18 @@ async function openFilm(id) {
             `;
         }
     } else {
-        // <-- JANGAN DIHAPUS: tetap pakai blok MP4 kamu yang lama
-        $("scr").innerHTML = `<video id="mainWebVideo" src="${film.video_url}" poster="${film.poster_url}" controls playsinline preload="metadata"></video>`;
+        $("scr").innerHTML = `<video id="mainWebVideo" src="${film.video_url}" poster="${film.poster_url}" controls autoplay playsinline preload="auto"></video>`;
+        const video = $("mainWebVideo");
+        if (video) {
+            video.play().catch(() => {
+                video.muted = true;
+                video.play().catch(() => {});
+            });
+        }
     }
-} // <-- Penutup fungsi openFilm(id)
+
+    await Promise.all([watchPromise, reviewsPromise]);
+}
 
 async function openComments(id) {
     const film = state.films.find(item => Number(item.id) === Number(id));
@@ -1534,13 +1535,7 @@ async function submitReview() {
 
 async function closePlayer() {
     clearInterval(ytProgressTimer);
-if (ytPlayerInstance && typeof ytPlayerInstance.destroy === "function") {
-    ytPlayerInstance.destroy();
-    ytPlayerInstance = null;
-}
-$("scr").innerHTML = "";
-
-    if (ytPlayerInstance) {
+    if (ytPlayerInstance && typeof ytPlayerInstance.destroy === "function") {
         if (ytPlayerInstance.getCurrentTime && ytPlayerInstance.getDuration && state.currentFilm) {
             const curTime = ytPlayerInstance.getCurrentTime();
             const dur = ytPlayerInstance.getDuration();
