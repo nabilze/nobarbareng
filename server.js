@@ -145,7 +145,7 @@ app.get('/api/films', async(req, res) => {
         const query = `
             SELECT 
                 f.id, f.title, f.genre_id, g.name AS genre, f.release_year, f.duration_minutes,
-                f.poster_url, f.video_url, f.synopsis, f.base_views,
+                f.poster_url, f.backdrop_url, f.video_url, f.synopsis, f.base_views,
                 COALESCE(ROUND(AVG(r.rating), 1), 0.0) AS avg_rating,
                 COUNT(DISTINCT r.id) AS total_reviews,
                 (f.base_views + COALESCE(SUM(w.watch_count), 0)) AS total_views
@@ -165,7 +165,7 @@ app.get('/api/films', async(req, res) => {
 
 // 4. CREATE (Admin): Tambah Film Baru
 app.post('/api/films', requireAdmin, async(req, res) => {
-    const { title, genre_id, release_year, duration_minutes, poster_url, video_url, synopsis, base_views } = req.body;
+    const { title, genre_id, release_year, duration_minutes, poster_url, video_url, synopsis, base_views, backdrop_url } = req.body;
     if (!title || !genre_id || !release_year || !duration_minutes || !poster_url || !video_url || !synopsis) {
         return res.status(400).json({ error: 'Semua field wajib diisi.' });
     }
@@ -174,8 +174,8 @@ app.post('/api/films', requireAdmin, async(req, res) => {
     }
     try {
         const [result] = await db.query(
-            `INSERT INTO films (title, genre_id, release_year, duration_minutes, poster_url, video_url, synopsis, base_views)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [title.trim(), genre_id, release_year, duration_minutes, poster_url.trim(), video_url.trim(), synopsis.trim(), Number(base_views) || 0]
+            `INSERT INTO films (title, genre_id, release_year, duration_minutes, poster_url, video_url, synopsis, base_views, backdrop_url)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [title.trim(), genre_id, release_year, duration_minutes, poster_url.trim(), video_url.trim(), synopsis.trim(), Number(base_views) || 0, backdrop_url?.trim() || null]
         );
         res.json({ id: result.insertId, message: 'Film berhasil ditambahkan.' });
     } catch (err) {
@@ -185,7 +185,7 @@ app.post('/api/films', requireAdmin, async(req, res) => {
 
 // 5. UPDATE (Admin): Ubah Data Film
 app.put('/api/films/:id', requireAdmin, async(req, res) => {
-    const { title, genre_id, release_year, duration_minutes, poster_url, video_url, synopsis, base_views } = req.body;
+    const { title, genre_id, release_year, duration_minutes, poster_url, video_url, synopsis, base_views, backdrop_url } = req.body;
     if (!title?.trim() || !genre_id || !release_year || !duration_minutes || !poster_url?.trim() || !video_url?.trim() || !synopsis?.trim()) {
         return res.status(400).json({ error: 'Semua field wajib diisi.' });
     }
@@ -196,8 +196,8 @@ app.put('/api/films/:id', requireAdmin, async(req, res) => {
         const [result] = await db.query(
             `UPDATE films SET 
                 title = ?, genre_id = ?, release_year = ?, duration_minutes = ?,
-                poster_url = ?, video_url = ?, synopsis = ?, base_views = ?
-             WHERE id = ?`, [title.trim(), genre_id, release_year, duration_minutes, poster_url.trim(), video_url.trim(), synopsis.trim(), Number(base_views) || 0, req.params.id]
+                poster_url = ?, video_url = ?, synopsis = ?, base_views = ?, backdrop_url = ?
+             WHERE id = ?`, [title.trim(), genre_id, release_year, duration_minutes, poster_url.trim(), video_url.trim(), synopsis.trim(), Number(base_views) || 0, backdrop_url?.trim() || null, req.params.id]
         );
         if (result.affectedRows === 0) return res.status(404).json({ error: 'Film tidak ditemukan.' });
         res.json({ message: 'Data film berhasil diperbarui.' });
@@ -420,6 +420,8 @@ async function ensureRuntimeTables() {
             FOREIGN KEY (reply_id) REFERENCES review_replies(id) ON DELETE CASCADE
         )
     `);
+    const [kolom] = await db.query("SHOW COLUMNS FROM films LIKE 'backdrop_url'");
+    if (!kolom.length) await db.query('ALTER TABLE films ADD COLUMN backdrop_url VARCHAR(255) NULL');
     console.log("Tabel runtime aplikasi siap digunakan.");
 }
 
