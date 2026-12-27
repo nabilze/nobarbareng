@@ -450,7 +450,7 @@ function buildHeroHTML(f) {
             </div>
         </div>
         <div class="hero-preview">
-            <img src="${f.poster_url}" alt="Sampul ${f.title}">
+            <img src="${f.backdrop_url || f.poster_url}" alt="Sampul ${f.title}">
         </div>
     `;
 }
@@ -561,6 +561,7 @@ function openCreateFilm() {
     $("fDuration").value = 110;
     $("fBaseViews").value = 0;
     $("fPoster").value = "";
+    $("fBackdrop").value = "";
     $("fVideo").value = "";
     $("fSynopsis").value = "";
     $("crudErr").textContent = "";
@@ -579,6 +580,7 @@ function openEditFilm(id) {
     $("fDuration").value = film.duration_minutes;
     $("fBaseViews").value = film.base_views || 0;
     $("fPoster").value = film.poster_url;
+    $("fBackdrop").value = film.backdrop_url || "";
     $("fVideo").value = film.video_url;
     $("fSynopsis").value = film.synopsis;
     $("crudErr").textContent = "";
@@ -596,6 +598,7 @@ async function submitFilmCrud() {
         duration_minutes: Number($("fDuration").value),
         base_views: Number($("fBaseViews").value),
         poster_url: $("fPoster").value,
+        backdrop_url: $("fBackdrop").value,
         video_url: $("fVideo").value,
         synopsis: $("fSynopsis").value
     };

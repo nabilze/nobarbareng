@@ -173,6 +173,15 @@
                     </label>
                 </div>
 
+                <label for="fBackdrop">Gambar Bagian Atas (opsional, melebar 16:9)</label>
+                <div class="upload-row">
+                    <input id="fBackdrop" type="text" placeholder="Kosongkan untuk memakai poster">
+                    <label class="btn-secondary btn-sm upload-btn">
+                        Upload Gambar
+                        <input type="file" accept="image/*" hidden onchange="handleAdminUpload(this, 'fBackdrop')">
+                    </label>
+                </div>
+
                 <label for="fVideo">Video Film (URL YouTube / MP4 atau Upload File)</label>
                 <div class="upload-row">
                     <input id="fVideo" type="text" required placeholder="https://youtube.com/... atau src/film/video.mp4">
